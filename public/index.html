@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <title>Экспорт документов</title>
+  <style>
+    body { font-family: sans-serif; max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+    .toolbar { margin-bottom: 1rem; display: flex; gap: .8rem; align-items: center; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+    th { background: #1f1f1f; color: #fff; }
+    td.num { text-align: right; }
+    a.btn { display: inline-block; margin-right: .4rem; padding: 3px 8px; border: 1px solid #888;
+            border-radius: 4px; text-decoration: none; color: #000; font-size: 14px; }
+    #export-btn[disabled] { opacity: .5; }
+  </style>
+</head>
+<body>
+  <h1>Экспорт документов</h1>
+
+  <div class="toolbar">
+    <label>Статус:
+      <select id="status-filter">
+        <option value="">Все</option>
+        <option value="new">Новые</option>
+        <option value="paid">Оплаченные</option>
+        <option value="cancelled">Отменённые</option>
+      </select>
+    </label>
+    <button id="export-btn" type="button">Экспорт в Excel (.xlsx)</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>Номер</th><th>Дата</th><th>Клиент</th><th>Статус</th><th>Позиций</th><th>Сумма</th><th>PDF</th></tr>
+    </thead>
+    <tbody id="orders-body"></tbody>
+  </table>
+  <p id="empty" hidden>Заказов с таким статусом нет</p>
+
+  <script>
+    const STATUS = { new: 'Новый', paid: 'Оплачен', cancelled: 'Отменён' };
+    const filter = document.getElementById('status-filter');
+    const body = document.getElementById('orders-body');
+    const exportBtn = document.getElementById('export-btn');
+    const empty = document.getElementById('empty');
+
+    const money = (v) => v.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
+
+    function link(text, href, newTab) {
+      const a = document.createElement('a');
+      a.className = 'btn';
+      a.href = href;
+      a.textContent = text;
+      if (newTab) a.target = '_blank';
+      return a;
+    }
+
+    function addRow(order) {
+      const tr = document.createElement('tr');
+      const total = order.items.reduce((s, i) => s + i.qty * i.price, 0);
+      const cells = [order.number, order.date, order.customer.name, STATUS[order.status] || order.status, order.items.length, money(total)];
+      cells.forEach((v, i) => {
+        const td = document.createElement('td');
+        td.textContent = v;
+        if (i >= 4) td.className = 'num';
+        tr.appendChild(td);
+      });
+      const actions = document.createElement('td');
+      actions.append(
+        link('Открыть PDF', `/api/orders/${order.id}/pdf`, true),
+        link('Скачать PDF', `/api/orders/${order.id}/pdf?download=1`, false)
+      );
+      tr.appendChild(actions);
+      body.appendChild(tr);
+    }
+
+    async function loadOrders() {
+      const status = filter.value;
+      const url = '/api/orders' + (status ? `?status=${status}` : '');
+      const orders = await (await fetch(url)).json();
+      body.replaceChildren();
+      orders.forEach(addRow);
+      empty.hidden = orders.length > 0;
+      exportBtn.disabled = orders.length === 0;
+    }
+
+    exportBtn.addEventListener('click', () => {
+      const status = filter.value;
+      window.location.href = '/api/orders/export/xlsx' + (status ? `?status=${status}` : '');
+    });
+    filter.addEventListener('change', loadOrders);
+    loadOrders();
+  </script>
+</body>
+</html>
